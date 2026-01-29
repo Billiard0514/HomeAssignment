@@ -1,24 +1,17 @@
 import axios from 'axios';
+import { Asset } from '../types';
 import './AssetList.css';
 
 const API_BASE_URL =
   import.meta.env.VITE_API_URL || 'http://localhost:4000/api';
 
-interface Asset {
-  id: number;
-  symbol: string;
-  name: string | null;
-  // Runtime may be string because Postgres NUMERIC → string
-  latest_price: number | string | null;
-  latest_price_timestamp: Date | string | null;
-}
-
 interface AssetListProps {
   assets: Asset[];
   onAssetDeleted: () => void;
+  onAssetSelected: (asset: Asset) => void;
 }
 
-const AssetList = ({ assets, onAssetDeleted }: AssetListProps) => {
+const AssetList = ({ assets, onAssetDeleted, onAssetSelected }: AssetListProps) => {
   const handleDelete = async (id: number) => {
     if (!window.confirm('Are you sure you want to delete this asset?')) {
       return;
@@ -76,18 +69,25 @@ const AssetList = ({ assets, onAssetDeleted }: AssetListProps) => {
             <div className="asset-header">
               <div className="asset-symbol">{asset.symbol}</div>
 
-              <button
-                className="delete-button"
-                onClick={() => handleDelete(asset.id)}
-                aria-label="Delete asset"
-              >
-                ×
-              </button>
+              <div className="asset-actions">
+                {asset.latest_price !== null && (
+                  <div className="price-indicator">
+                    <span className="pulse-dot" />
+                    Live
+                  </div>
+                )}
+
+                <button
+                  className="delete-button"
+                  onClick={() => handleDelete(asset.id)}
+                  aria-label="Delete asset"
+                >
+                  ×
+                </button>
+              </div>
             </div>
 
-            {asset.name && (
-              <div className="asset-name">{asset.name}</div>
-            )}
+            <div className="asset-name">{asset.name || ''}</div>
 
             <div className="asset-price">
               <span className="price-label">Price:</span>
@@ -101,12 +101,14 @@ const AssetList = ({ assets, onAssetDeleted }: AssetListProps) => {
               {formatTimestamp(asset.latest_price_timestamp)}
             </div>
 
-            {asset.latest_price !== null && (
-              <div className="price-indicator">
-                <span className="pulse-dot" />
-                Live
-              </div>
-            )}
+            <button
+              className="detail-button"
+              type="button"
+              onClick={() => onAssetSelected(asset)}
+            >
+              View details
+            </button>
+
           </div>
         ))}
       </div>

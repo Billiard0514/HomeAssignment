@@ -1,6 +1,7 @@
 import { AssetRepository } from '../db/repositories/AssetRepository';
 import { PriceRepository } from '../db/repositories/PriceRepository';
 import { PriceUpdate } from '../types';
+import { MarketDataService } from './MarketDataService';
 
 /**
  * Service responsible for continuously ingesting market data
@@ -14,6 +15,7 @@ export class DataIngestionService {
   constructor(
     private assetRepo: AssetRepository,
     private priceRepo: PriceRepository,
+    private marketDataService: MarketDataService,
     private updateIntervalMs: number = 2000 // Update every 2 seconds
   ) {}
 
@@ -78,19 +80,17 @@ export class DataIngestionService {
       const updates: PriceUpdate[] = [];
 
       for (const asset of assets) {
-        // Generate realistic price data (simulating market volatility)
-        const basePrice = this.getBasePrice(asset.symbol);
-        const volatility = 0.02; // 2% volatility
-        const change = (Math.random() - 0.5) * 2 * volatility;
-        const newPrice = basePrice * (1 + change);
+        const latestPrice = await this.marketDataService.getLatestPrice(asset.symbol);
+        if (latestPrice === null) {
+          continue;
+        }
 
-        // Persist to database
         const timestamp = new Date();
-        await this.priceRepo.create(asset.id, newPrice, timestamp);
+        await this.priceRepo.create(asset.id, latestPrice, timestamp);
 
         updates.push({
           symbol: asset.symbol,
-          price: newPrice,
+          price: latestPrice,
           timestamp,
         });
       }
@@ -110,17 +110,4 @@ export class DataIngestionService {
     }
   }
 
-  /**
-   * Get a base price for a symbol (deterministic for consistency)
-   * In production, this would fetch from an external API
-   */
-  private getBasePrice(symbol: string): number {
-    // Simple hash function to get consistent base price per symbol
-    let hash = 0;
-    for (let i = 0; i < symbol.length; i++) {
-      hash = symbol.charCodeAt(i) + ((hash << 5) - hash);
-    }
-    // Return price between $10 and $1000
-    return 10 + (Math.abs(hash) % 990);
-  }
 }

@@ -1,11 +1,13 @@
 import { AssetRepository } from '../db/repositories/AssetRepository';
 import { PriceRepository } from '../db/repositories/PriceRepository';
-import { TrackedAsset, CreateAssetRequest, AssetWithLatestPrice } from '../types';
+import { TrackedAsset, CreateAssetRequest, AssetWithLatestPrice, PriceData } from '../types';
+import { MarketDataService } from './MarketDataService';
 
 export class AssetService {
   constructor(
     private assetRepo: AssetRepository,
-    private priceRepo: PriceRepository
+    private priceRepo: PriceRepository,
+    private marketDataService: MarketDataService
   ) {}
 
   async getAllAssets(): Promise<AssetWithLatestPrice[]> {
@@ -42,11 +44,66 @@ export class AssetService {
     };
   }
 
+  async getAssetHistory(
+    id: number,
+    limit: number,
+    offset: number
+  ): Promise<PriceData[] | null> {
+    const asset = await this.assetRepo.findById(id);
+    if (!asset) {
+      return null;
+    }
+
+    return this.priceRepo.getPriceHistory(id, limit, offset);
+  }
+
+  async getAssetHistorySince(
+    id: number,
+    since: Date,
+    limit: number
+  ): Promise<PriceData[] | null> {
+    const asset = await this.assetRepo.findById(id);
+    if (!asset) {
+      return null;
+    }
+
+    return this.priceRepo.getPriceHistorySince(id, since, limit);
+  }
+
+  async getMarketSymbols(quoteAsset?: string): Promise<string[]> {
+    return this.marketDataService.getSymbols(quoteAsset);
+  }
+
+  async getAssetMetadata(id: number): Promise<{
+    symbol: string;
+    status: string;
+    baseAsset: string;
+    quoteAsset: string;
+    baseAssetPrecision: number;
+    quoteAssetPrecision: number;
+    minQty?: string;
+    maxQty?: string;
+    stepSize?: string;
+    minNotional?: string;
+  } | null> {
+    const asset = await this.assetRepo.findById(id);
+    if (!asset) {
+      return null;
+    }
+
+    return this.marketDataService.getSymbolMetadata(asset.symbol);
+  }
+
   async createAsset(data: CreateAssetRequest): Promise<TrackedAsset> {
     // Check if asset already exists
     const existing = await this.assetRepo.findBySymbol(data.symbol);
     if (existing) {
       throw new Error(`Asset with symbol ${data.symbol} already exists`);
+    }
+
+    const latestPrice = await this.marketDataService.getLatestPrice(data.symbol);
+    if (latestPrice === null) {
+      throw new Error('Invalid or unsupported symbol');
     }
 
     return await this.assetRepo.create(data);

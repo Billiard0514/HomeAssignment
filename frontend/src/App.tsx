@@ -2,23 +2,19 @@ import { useState, useEffect } from 'react';
 import axios from 'axios';
 import AssetList from './components/AssetList';
 import AssetForm from './components/AssetForm';
+import AssetDetail from './components/AssetDetail';
+import { Asset, PriceUpdate } from './types';
 import './App.css';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000/api';
-
-interface Asset {
-  id: number;
-  symbol: string;
-  name: string | null;
-  latest_price: number | null;
-  latest_price_timestamp: Date | null;
-}
 
 function App() {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
+  const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
+  const [lastUpdate, setLastUpdate] = useState<PriceUpdate | null>(null);
 
   useEffect(() => {
     fetchAssets();
@@ -60,6 +56,7 @@ function App() {
         
         if (message.type === 'price_update') {
           const update = message.data;
+          setLastUpdate(update);
           setAssets((prevAssets) =>
             prevAssets.map((asset) =>
               asset.symbol === update.symbol
@@ -98,6 +95,16 @@ function App() {
     fetchAssets();
   };
 
+  useEffect(() => {
+    if (!selectedAsset) {
+      return;
+    }
+    const updated = assets.find((asset) => asset.id === selectedAsset.id);
+    if (updated) {
+      setSelectedAsset(updated);
+    }
+  }, [assets, selectedAsset]);
+
   return (
     <div className="app">
       <header className="app-header">
@@ -110,7 +117,7 @@ function App() {
 
       <main className="app-main">
         <div className="container">
-          <AssetForm onAssetCreated={handleAssetCreated} />
+          {!selectedAsset && <AssetForm onAssetCreated={handleAssetCreated} />}
 
           {loading && <div className="loading">Loading assets...</div>}
           
@@ -121,10 +128,19 @@ function App() {
             </div>
           )}
 
-          {!loading && !error && (
+          {!loading && !error && !selectedAsset && (
             <AssetList
               assets={assets}
               onAssetDeleted={handleAssetDeleted}
+              onAssetSelected={setSelectedAsset}
+            />
+          )}
+
+          {!loading && !error && selectedAsset && (
+            <AssetDetail
+              asset={selectedAsset}
+              onBack={() => setSelectedAsset(null)}
+              lastUpdate={lastUpdate}
             />
           )}
         </div>

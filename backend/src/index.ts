@@ -4,6 +4,7 @@ import { WebSocketServer } from './websocket/WebSocketServer';
 import { DataIngestionService } from './services/DataIngestionService';
 import { AssetRepository } from './db/repositories/AssetRepository';
 import { PriceRepository } from './db/repositories/PriceRepository';
+import { MarketDataService } from './services/MarketDataService';
 
 const PORT = process.env.PORT || 4000;
 
@@ -16,7 +17,8 @@ const wsServer = new WebSocketServer(server);
 // Initialize data ingestion service
 const assetRepo = new AssetRepository();
 const priceRepo = new PriceRepository();
-const ingestionService = new DataIngestionService(assetRepo, priceRepo, 2000);
+const marketDataService = new MarketDataService();
+const ingestionService = new DataIngestionService(assetRepo, priceRepo, marketDataService, 2000);
 
 // Connect ingestion service to WebSocket server
 ingestionService.onPriceUpdate((update) => {

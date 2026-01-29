@@ -60,6 +60,22 @@ export class PriceRepository {
     return result.rows;
   }
 
+  async getPriceHistorySince(
+    assetId: number,
+    since: Date,
+    limit: number
+  ): Promise<PriceData[]> {
+    const result = await pool.query(
+      `SELECT id, asset_id, price, timestamp, created_at
+       FROM price_data
+       WHERE asset_id = $1 AND timestamp >= $2
+       ORDER BY timestamp ASC
+       LIMIT $3`,
+      [assetId, since, limit]
+    );
+    return result.rows;
+  }
+
   async getPricesAfterTimestamp(assetId: number, timestamp: Date): Promise<PriceData[]> {
     const result = await pool.query(
       `SELECT id, asset_id, price, timestamp, created_at

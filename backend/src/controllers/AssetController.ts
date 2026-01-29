@@ -8,6 +8,16 @@ const createAssetSchema = z.object({
   name: z.string().max(255).optional(),
 });
 
+const historyQuerySchema = z.object({
+  limit: z.coerce.number().int().positive().max(20000).optional(),
+  offset: z.coerce.number().int().min(0).optional(),
+  since: z.coerce.date().optional(),
+});
+
+const marketSymbolsQuerySchema = z.object({
+  quote: z.string().min(2).max(10).optional(),
+});
+
 export class AssetController {
   constructor(private assetService: AssetService) {}
 
@@ -42,6 +52,83 @@ export class AssetController {
     }
   }
 
+  async getAssetHistory(req: Request, res: Response): Promise<void> {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) {
+        res.status(400).json({ error: 'Invalid asset ID' });
+        return;
+      }
+
+      const queryResult = historyQuerySchema.safeParse(req.query);
+      if (!queryResult.success) {
+        res.status(400).json({
+          error: 'Validation failed',
+          details: queryResult.error.errors,
+        });
+        return;
+      }
+
+      const limit = queryResult.data.limit ?? 50;
+      const offset = queryResult.data.offset ?? 0;
+      const since = queryResult.data.since;
+
+      const history = since
+        ? await this.assetService.getAssetHistorySince(id, since, limit)
+        : await this.assetService.getAssetHistory(id, limit, offset);
+      if (!history) {
+        res.status(404).json({ error: 'Asset not found' });
+        return;
+      }
+
+      res.json(history);
+    } catch (error) {
+      console.error('Error fetching asset history:', error);
+      res.status(500).json({ error: 'Failed to fetch asset history' });
+    }
+  }
+
+  async getMarketSymbols(req: Request, res: Response): Promise<void> {
+    try {
+      const queryResult = marketSymbolsQuerySchema.safeParse(req.query);
+      if (!queryResult.success) {
+        res.status(400).json({
+          error: 'Validation failed',
+          details: queryResult.error.errors,
+        });
+        return;
+      }
+
+      const quote = queryResult.data.quote;
+      const symbols = await this.assetService.getMarketSymbols(quote);
+      res.json({ symbols });
+    } catch (error) {
+      console.error('Error fetching market symbols:', error);
+      res.status(500).json({ error: 'Failed to fetch market symbols' });
+    }
+  }
+
+  async getAssetMetadata(req: Request, res: Response): Promise<void> {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) {
+        res.status(400).json({ error: 'Invalid asset ID' });
+        return;
+      }
+
+      const metadata = await this.assetService.getAssetMetadata(id);
+      if (!metadata) {
+        res.status(404).json({ error: 'Metadata not found' });
+        return;
+      }
+
+      res.json(metadata);
+    } catch (error) {
+      console.error('Error fetching asset metadata:', error);
+      res.status(500).json({ error: 'Failed to fetch asset metadata' });
+    }
+  }
+
   async createAsset(req: Request, res: Response): Promise<void> {
     try {
       const validationResult = createAssetSchema.safeParse(req.body);
@@ -59,6 +146,10 @@ export class AssetController {
     } catch (error: any) {
       if (error.message?.includes('already exists')) {
         res.status(409).json({ error: error.message });
+        return;
+      }
+      if (error.message?.includes('Invalid or unsupported symbol')) {
+        res.status(400).json({ error: error.message });
         return;
       }
       console.error('Error creating asset:', error);
